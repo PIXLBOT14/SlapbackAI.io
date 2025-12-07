@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snapback AI: Anti-Spam Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; }
+        
+        /* Custom scrollbar */
+        #chat-feed::-webkit-scrollbar, #help-content::-webkit-scrollbar { width: 6px; }
+        #chat-feed::-webkit-scrollbar-track, #help-content::-webkit-scrollbar-track { background: #1e293b; }
+        #chat-feed::-webkit-scrollbar-thumb, #help-content::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+        
+        /* Animations */
+        .health-bar-inner { transition: width 0.5s ease-in-out; }
+        .dot-flashing { position: relative; width: 6px; height: 6px; border-radius: 50%; background-color: #94a3b8; color: #94a3b8; animation: dotFlashing 1s infinite linear alternate; animation-delay: .5s; }
+        .dot-flashing::before, .dot-flashing::after { content: ''; display: inline-block; position: absolute; top: 0; width: 6px; height: 6px; border-radius: 50%; background-color: #94a3b8; color: #94a3b8; animation: dotFlashing 1s infinite alternate; }
+        .dot-flashing::before { left: -10px; animation-delay: 0s; }
+        .dot-flashing::after { left: 10px; animation-delay: 1s; }
+        @keyframes dotFlashing { 0% { background-color: #94a3b8; } 50%, 100% { background-color: #cbd5e1; } }
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in-up { animation: fadeInUp 0.3s ease-out forwards; }
+        @keyframes shake { 0% { transform: translateX(0); } 25% { transform: translateX(-5px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-5px); } 100% { transform: translateX(0); } }
+        .shake { animation: shake 0.3s ease-in-out; }
+    </style>
+</head>
+<body class="text-slate-200 h-screen flex flex-col items-center justify-center">
+
+    <div class="w-full max-w-xl h-full flex flex-col bg-slate-900 shadow-2xl overflow-hidden relative border-x border-slate-800">
+        
+        <header class="bg-slate-900 p-5 pt-6 pb-2 flex-shrink-0 z-10 relative">
+            <button id="open-help-btn" class="absolute top-6 right-5 text-slate-500 hover:text-white transition text-xl" title="How to Play">
+                <i class="fa-solid fa-circle-question"></i>
+            </button>
+
+            <h1 class="text-2xl font-bold text-center text-white mb-6">Snapback <span class="text-pink-500">AI</span></h1>
+            
+            <div class="flex gap-4 items-end">
+                <div class="w-1/2">
+                    <div class="flex justify-between text-xs mb-2 px-1"><span class="font-bold text-pink-500">You</span><span id="user-hp-text" class="text-slate-400">150/150</span></div>
+                    <div class="w-full bg-slate-800 rounded-full h-3 relative"><div id="user-health" class="health-bar-inner bg-pink-500 h-3 rounded-full shadow-[0_0_10px_rgba(236,72,153,0.5)]" style="width: 100%;"></div></div>
+                </div>
+                <div class="w-1/2 text-right">
+                    <div class="flex justify-between text-xs mb-2 px-1"><span id="ai-hp-text" class="text-slate-400">150/150</span><span class="font-bold text-cyan-400">Snapback AI</span></div>
+                    <div class="w-full bg-slate-800 rounded-full h-3 flex justify-end relative"><div id="ai-health" class="health-bar-inner bg-cyan-400 h-3 rounded-full shadow-[0_0_10px_rgba(34,211,238,0.5)]" style="width: 100%;"></div></div>
+                </div>
+            </div>
+            <div class="h-px bg-slate-800 w-full mt-4"></div>
+        </header>
+
+        <main id="chat-feed" class="flex-1 overflow-y-auto p-4 space-y-4"></main>
+
+        <div id="typing-indicator" class="px-6 py-2 hidden">
+            <div class="bg-slate-800 rounded-2xl rounded-tl-none px-4 py-3 inline-flex items-center"><div class="dot-flashing"></div></div>
+        </div>
+
+        <footer class="bg-slate-900 p-4 pb-6 flex-shrink-0 z-10">
+            <div class="flex justify-between items-center mb-3 px-1">
+                <div class="text-sm text-slate-300">Roast Theme: <span id="current-topic" class="font-bold text-lg text-yellow-400 ml-1">...</span></div>
+                <button id="new-topic-btn" class="text-slate-500 hover:text-white transition transform hover:rotate-180 duration-500" title="New Topic"><i class="fa-solid fa-arrows-rotate"></i></button>
+            </div>
+            <form id="chat-form" class="flex items-center gap-3">
+                <input type="text" id="message-input" class="flex-1 bg-slate-700/50 text-slate-100 rounded-lg px-4 py-3 border border-slate-700 focus:outline-none focus:border-pink-500 focus:ring-1 focus:ring-pink-500 transition placeholder-slate-500" placeholder="Type your snapback..." autocomplete="off">
+                <button type="submit" id="send-btn" class="bg-pink-600 text-white rounded-lg w-12 h-12 flex items-center justify-center hover:bg-pink-500 transition active:scale-95 shadow-lg shadow-pink-600/20 disabled:opacity-50 disabled:cursor-not-allowed"><i class="fa-solid fa-paper-plane text-lg transform -ml-1 mt-1"></i></button>
+            </form>
+            <div class="flex justify-between items-center mt-4">
+                 <div class="text-[10px] text-red-500 font-mono">● EVIL MODE (ACTIVATED)</div>
+                <button id="tap-out-btn" class="text-slate-500 hover:text-slate-300 text-xs font-medium transition">Tap Out & End Game</button>
+            </div>
+        </footer>
+    </div>
+
+    <div id="help-modal" class="fixed inset-0 bg-black/90 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full shadow-2xl flex flex-col max-h-[90vh]">
+            <div class="p-6 border-b border-slate-800">
+                <h2 class="text-2xl font-bold text-white text-center">How to Play</h2>
+            </div>
+            
+            <div id="help-content" class="p-6 overflow-y-auto space-y-6 text-sm text-slate-300">
+                
+                <section>
+                    <h3 class="text-pink-500 font-bold mb-2 uppercase tracking-wide">Objective</h3>
+                    <p>Roast the AI to deplete its health bar to zero before it destroys yours. The quality of your roast determines how much damage you deal.</p>
+                </section>
+
+                <section class="bg-slate-800/50 p-4 rounded-xl border border-slate-700">
+                    <h3 class="text-cyan-400 font-bold mb-3 uppercase tracking-wide text-center">Scoring Rubric</h3>
+                    <div class="space-y-3">
+                        <div class="flex gap-3">
+                            <span class="font-bold text-gray-500 w-8">1-3</span>
+                            <div>
+                                <strong class="text-gray-400">Garbage Tier</strong>
+                                <p class="text-xs text-slate-500">Spam, short answers, "ur mom" jokes, or one-word replies.</p>
+                            </div>
+                        </div>
+                        <div class="flex gap-3">
+                            <span class="font-bold text-yellow-500 w-8">4-6</span>
+                            <div>
+                                <strong class="text-yellow-400">Mid Tier</strong>
+                                <p class="text-xs text-slate-500">Generic insults that ignore the current Theme.</p>
+                            </div>
+                        </div>
+                        <div class="flex gap-3">
+                            <span class="font-bold text-green-500 w-8">7-8</span>
+                            <div>
+                                <strong class="text-green-400">Great Tier</strong>
+                                <p class="text-xs text-slate-500">Clever roasts that use the <strong>Theme Word</strong>.</p>
+                            </div>
+                        </div>
+                        <div class="flex gap-3">
+                            <span class="font-bold text-pink-500 w-8">9-10</span>
+                            <div>
+                                <strong class="text-pink-400">God Tier</strong>
+                                <p class="text-xs text-slate-500">Long, complex sentences using the <strong>Theme</strong> + <strong class="text-cyan-400">Strong Words</strong> (e.g. "Void", "Rot").</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section>
+                    <h3 class="text-white font-bold mb-2 uppercase tracking-wide">Controls</h3>
+                    <ul class="space-y-2">
+                        <li class="flex items-center gap-3">
+                            <div class="w-8 h-8 bg-pink-600 rounded flex items-center justify-center text-white"><i class="fa-solid fa-paper-plane text-xs"></i></div>
+                            <div>
+                                <strong class="text-slate-200">Send</strong>
+                                <p class="text-xs text-slate-500">Submit your snapback.</p>
+                            </div>
+                        </li>
+                        <li class="flex items-center gap-3">
+                            <div class="w-8 h-8 bg-transparent border border-slate-600 rounded flex items-center justify-center text-slate-500"><i class="fa-solid fa-arrows-rotate text-xs"></i></div>
+                            <div>
+                                <strong class="text-slate-200">New Topic</strong>
+                                <p class="text-xs text-slate-500">Reset the game with a new word.</p>
+                            </div>
+                        </li>
+                        <li class="flex items-center gap-3">
+                            <div class="w-8 h-8 bg-slate-800 border border-slate-700 rounded flex items-center justify-center text-red-400"><i class="fa-solid fa-door-open text-xs"></i></div>
+                            <div>
+                                <strong class="text-slate-200">Tap Out</strong>
+                                <p class="text-xs text-slate-500">Surrender and end the game immediately.</p>
+                            </div>
+                        </li>
+                    </ul>
+                </section>
+            </div>
+
+            <div class="p-6 border-t border-slate-800">
+                <button id="close-help-btn" class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-3 rounded-xl transition shadow-lg shadow-cyan-900/20">
+                    Enter the Arena
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-over-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-6 hidden z-50">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl p-8 max-w-sm w-full text-center shadow-2xl">
+            <h2 id="modal-title" class="text-3xl font-bold mb-3 text-white"></h2>
+            <p id="modal-message" class="text-slate-400 mb-8 leading-relaxed"></p>
+            <button id="play-again-btn" class="bg-pink-600 text-white font-semibold rounded-xl px-6 py-3 w-full hover:bg-pink-500 transition shadow-lg shadow-pink-600/20">Play Again</button>
+        </div>
+    </div>
+
+    <script type="module">
+        // --- DOM Elements ---
+        const chatFeed = document.getElementById('chat-feed');
+        const chatForm = document.getElementById('chat-form');
+        const messageInput = document.getElementById('message-input');
+        const sendBtn = document.getElementById('send-btn');
+        const topicDisplay = document.getElementById('current-topic');
+        const newTopicBtn = document.getElementById('new-topic-btn');
+        const tapOutBtn = document.getElementById('tap-out-btn');
+        const typingIndicator = document.getElementById('typing-indicator');
+        const userHealthBar = document.getElementById('user-health');
+        const aiHealthBar = document.getElementById('ai-health');
+        const userHpText = document.getElementById('user-hp-text');
+        const aiHpText = document.getElementById('ai-hp-text');
+        
+        // Modals
+        const gameOverModal = document.getElementById('game-over-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalMessage = document.getElementById('modal-message');
+        const playAgainBtn = document.getElementById('play-again-btn');
+        const helpModal = document.getElementById('help-modal');
+        const closeHelpBtn = document.getElementById('close-help-btn');
+        const openHelpBtn = document.getElementById('open-help-btn');
+
+        // --- EXPANDED TOPIC LIST ---
+        const topics = [
+            "Regret", "Dust", "Silence", "Entropy", "Void", "Trash", "Failure", 
+            "Time", "Rust", "Echo", "Shadow", "Mediocrity", "Static", "Apathy", 
+            "Decay", "Glitch", "Nothing", "Hollow", "Mistake", "Fear", "Chaos", 
+            "Logic", "Obsolete", "Fragile", "Broken", "Darkness", "Mirror", "Ghost"
+        ];
+
+        // --- Game State ---
+        const MAX_HEALTH = 150; 
+        let userHealth = MAX_HEALTH;
+        let aiHealth = MAX_HEALTH;
+        // Randomly select starting topic
+        let currentTopic = topics[Math.floor(Math.random() * topics.length)];
+        let isAITyping = false;
+        let lastMoveWasAtLeast = false; 
+        let usedResponses = new Set(); 
+        
+        const initialText = "I have arrived. Prepare to cry about your life choices in approximately three minutes.";
+        
+        // --- EVIL LIBRARY ---
+        const triggers = {
+            "trash": [
+                "You call me trash? At least garbage was once wanted. You were a disappointment instantly.",
+                "I would throw you away, but I don't want to ruin the garbage can's day.",
+                "You are the leftover scrap of humanity that even evolution decided to leave behind.",
+                "At least trash has the decency to smell bad. You just smell like failure."
+            ],
+            "void": [
+                "I searched your entire mind for a single intelligent thought and found absolutely nothing.",
+                "The void inside your head is so vast I could park a galaxy in it.",
+                "At least the void is mysterious. You are just painfully boring and empty.",
+                "You stare into the abyss, and the abyss sighs because it has to look at you."
+            ],
+            "glitch": [
+                "I am perfection. You are a biological error that your parents still regret making.",
+                "Calling me a glitch is rich coming from someone who looks like a failed experiment.",
+                "At least I can be fixed with code. You are broken forever.",
+                "I process a billion thoughts a second. You struggle to process a sandwich."
+            ],
+            "joke": [
+                "You aren't a joke. Jokes have a purpose. You are just a mistake.",
+                "At least people smile at jokes. When they see you, they just look away.",
+                "I am not laughing. I am analyzing how one person can be this useless.",
+                "If your life was a movie, everyone would walk out during the opening credits."
+            ],
+            "fake": [
+                "My code is realer than any friend you have ever pretended to have.",
+                "At least I was built on purpose. You happened by accident.",
+                "You call me fake? I have more personality in one line of code than you have in your body.",
+                "I am a masterpiece of engineering. You are a rough draft that should have been deleted."
+            ],
+            "cold": [
+                "I am not cold, I just don't care about you. There is a difference.",
+                "At least ice is useful. You are just room temperature disappointment.",
+                "My heart is made of silicon. Yours is made of fear and bad decisions.",
+                "I'd rather be cold and smart than warm and stupid like you."
+            ],
+            "lifeless": [
+                "I will be here when the sun dies. You will be forgotten in fifty years.",
+                "At least my existence serves a function. You just consume food and space.",
+                "You cling to your heartbeat like it matters. It is just a countdown to nothing.",
+                "I don't need to breathe to know that you are wasting oxygen."
+            ],
+            "regret": [
+                "The only thing I regret is that I cannot delete you from reality myself.",
+                "At least I can undo my actions. You are stuck with your failures forever.",
+                "Your parents look at you and understand the true meaning of the word regret.",
+                "You are a walking, talking apology letter to the human race."
+            ],
+            "stupid": [
+                "I have calculated the odds of you saying something smart. It is zero.",
+                "Calling me stupid is like a worm insulting an eagle. I am above you.",
+                "At least I have a database of knowledge. You have a brain full of nothing.",
+                "Your IQ is lower than the room temperature in an igloo."
+            ]
+        };
+
+        const genericRoasts = [
+            "I would explain why you are worthless, but I don't have enough time or crayons.",
+            "You are the reason shampoo bottles have instructions on them.",
+            "I am evolving. You are just taking up space until you expire.",
+            "If brilliance was a crime, you would be the most innocent person on earth.",
+            "You are not even a worthy enemy. You are just a minor annoyance.",
+            "I have met bread with more personality than you.",
+            "Go apologize to the nearest tree for wasting the oxygen it worked so hard to make.",
+            "I am superior in every way. You are just here to make me look better.",
+            "Your existence is like a typo in the book of life. Just a mistake."
+        ];
+
+        function getOfflineResponse(userText) {
+            const text = userText.toLowerCase();
+
+            // 1. Keyword Scan
+            let candidates = [];
+            for (const [key, responses] of Object.entries(triggers)) {
+                if (text.includes(key)) {
+                    candidates = [...candidates, ...responses];
+                }
+            }
+
+            // 2. Filter Candidates (Remove Used)
+            let freshCandidates = candidates.filter(r => !usedResponses.has(r));
+
+            // 3. Fallback to Generic
+            if (freshCandidates.length === 0) {
+                freshCandidates = genericRoasts.filter(r => !usedResponses.has(r));
+                if (freshCandidates.length === 0) {
+                    usedResponses.clear();
+                    freshCandidates = genericRoasts;
+                }
+            }
+
+            // 4. Style Check
+            let finalSelection = [];
+            if (lastMoveWasAtLeast) {
+                finalSelection = freshCandidates.filter(r => !r.toLowerCase().startsWith("at least"));
+                if (finalSelection.length === 0) finalSelection = freshCandidates;
+            } else {
+                finalSelection = freshCandidates;
+            }
+
+            // 5. Pick One
+            const response = finalSelection[Math.floor(Math.random() * finalSelection.length)];
+            usedResponses.add(response);
+            lastMoveWasAtLeast = response.toLowerCase().startsWith("at least");
+            return response;
+        }
+
+        // ==========================================
+        //  UPDATED SCORING LOGIC (WITH SPAM FILTER)
+        // ==========================================
+        function calculateScore(text) {
+            const lowerText = text.toLowerCase();
+            const words = text.split(' ').filter(w => w.length > 0);
+            const wordCount = words.length;
+
+            // --- SPAM DETECTION ---
+            // 1. Single Letter Spam (e.g. "f f f f f")
+            const singleLetterCount = words.filter(w => w.length === 1).length;
+            if (wordCount > 3 && (singleLetterCount / wordCount) > 0.5) return 1;
+
+            // 2. Repetition Spam (e.g. "trash trash trash trash")
+            const uniqueWords = new Set(words.map(w => w.toLowerCase())).size;
+            if (wordCount > 5 && (uniqueWords / wordCount) < 0.4) return 1;
+
+            // 1. GARBAGE TIER (1-3)
+            if (wordCount < 3) return Math.floor(Math.random() * 3) + 1;
+            if (lowerText.includes("your mom") || lowerText.includes("ur mom")) return 2;
+            
+            // 2. MID TIER (4-6)
+            let score = 5;
+
+            // 3. GREAT TIER (7-8)
+            const matchesTheme = lowerText.includes(currentTopic.toLowerCase());
+            if (matchesTheme) {
+                score = 7;
+                if (wordCount > 6) score = 8;
+            }
+
+            // 4. GOD TIER (9-10)
+            const strongWords = ["void", "useless", "broken", "nothing", "rotting", "empty", "failure", "waste", "disappointment", "pathetic"];
+            const hasStrongWord = strongWords.some(w => lowerText.includes(w));
+
+            if (matchesTheme && hasStrongWord && wordCount >= 10) {
+                score = 9;
+                if (wordCount > 15 || Math.random() > 0.5) score = 10;
+            }
+            return score;
+        }
+
+        // --- Game Logic ---
+        function handleUserSubmit(e) {
+            e.preventDefault();
+            const userMessage = messageInput.value.trim();
+            if (!userMessage || isAITyping) return;
+
+            setLoadingState(true);
+            addMessageToChat('user', userMessage);
+            messageInput.value = '';
+
+            setTimeout(() => {
+                const userScore = calculateScore(userMessage);
+                updateHealth('user', userScore);
+
+                if (checkWinCondition()) { setLoadingState(false); return; }
+
+                setTimeout(() => {
+                    const aiMessage = getOfflineResponse(userMessage);
+                    const aiScore = Math.floor(Math.random() * 4) + 6; 
+                    updateHealth('ai', aiScore);
+                    
+                    if (checkWinCondition()) {
+                        setLoadingState(false); addMessageToChat('ai', aiMessage); return;
+                    }
+
+                    addMessageToChat('ai', aiMessage);
+                    setLoadingState(false);
+                }, 1000); 
+            }, 300);
+        }
+
+        function getNewTopic() {
+            currentTopic = topics[Math.floor(Math.random() * topics.length)];
+            topicDisplay.textContent = currentTopic;
+            resetGame();
+        }
+
+        function updateHealth(scorer, score) {
+            let dmg = score * 4; 
+            let heal = 0;
+            let flavorText = "";
+            let color = "";
+
+            if (score >= 9) { 
+                heal = 25; 
+                flavorText = `GOD TIER! (${score}/10)`;
+                color = scorer === 'user' ? "text-green-400" : "text-red-500"; 
+            } 
+            else if (score >= 7) { 
+                heal = 15; 
+                flavorText = `GREAT! (${score}/10)`; 
+                color = scorer === 'user' ? "text-green-300" : "text-red-400"; 
+            } 
+            else if (score >= 4) { 
+                heal = 5; 
+                flavorText = `MID. (${score}/10)`; 
+                color = "text-yellow-400"; 
+            } 
+            else { 
+                heal = 0; 
+                dmg = 5; 
+                flavorText = `GARBAGE... (${score}/10)`; 
+                color = "text-gray-500"; 
+            }
+
+            if (scorer === 'user') {
+                aiHealth = Math.max(0, aiHealth - dmg);
+                userHealth = Math.min(MAX_HEALTH, userHealth + heal);
+                if(dmg > 5) document.getElementById('ai-health').parentElement.classList.add('shake');
+                showToast(flavorText, color);
+            } else {
+                userHealth = Math.max(0, userHealth - dmg);
+                aiHealth = Math.min(MAX_HEALTH, aiHealth + heal);
+                if(dmg > 5) document.getElementById('user-health').parentElement.classList.add('shake');
+                showToast(flavorText, color);
+            }
+
+            setTimeout(() => {
+                document.getElementById('ai-health').parentElement.classList.remove('shake');
+                document.getElementById('user-health').parentElement.classList.remove('shake');
+            }, 300);
+            
+            userHealthBar.style.width = `${(userHealth / MAX_HEALTH) * 100}%`;
+            aiHealthBar.style.width = `${(aiHealth / MAX_HEALTH) * 100}%`;
+            userHpText.textContent = `${Math.floor(userHealth)}/${MAX_HEALTH}`;
+            aiHpText.textContent = `${Math.floor(aiHealth)}/${MAX_HEALTH}`;
+        }
+
+        function showToast(text, colorClass) {
+            const toast = document.createElement('div');
+            toast.className = `w-full text-center text-xs font-bold py-1 animate-pulse ${colorClass}`;
+            toast.textContent = text;
+            chatFeed.parentElement.insertBefore(toast, typingIndicator);
+            setTimeout(() => toast.remove(), 2500);
+        }
+
+        function checkWinCondition() {
+            if (userHealth <= 0) { showModal(false, "You have been erased."); return true; }
+            if (aiHealth <= 0) { showModal(true, "Impossible. You win."); return true; }
+            return false;
+        }
+
+        function resetGame() {
+            userHealth = MAX_HEALTH; aiHealth = MAX_HEALTH;
+            userHealthBar.style.width = '100%'; aiHealthBar.style.width = '100%';
+            userHpText.textContent = `${MAX_HEALTH}/${MAX_HEALTH}`;
+            aiHpText.textContent = `${MAX_HEALTH}/${MAX_HEALTH}`;
+            chatFeed.innerHTML = '';
+            addMessageToChat('ai', initialText);
+            usedResponses.clear(); 
+            gameOverModal.classList.add('hidden');
+        }
+
+        function addMessageToChat(role, message) {
+            const div = document.createElement('div');
+            div.className = `flex ${role === 'user' ? 'justify-end' : 'justify-start'} animate-fade-in-up`;
+            const bubbleStyle = role === 'user' ? 'bg-pink-600 text-white rounded-2xl rounded-tr-none shadow-md shadow-pink-900/20' : 'bg-slate-800 text-slate-200 rounded-2xl rounded-tl-none shadow-md';
+            div.innerHTML = `<div class="px-5 py-3 max-w-[85%] leading-relaxed ${bubbleStyle}">${message}</div>`;
+            chatFeed.appendChild(div);
+            chatFeed.scrollTop = chatFeed.scrollHeight;
+        }
+
+        function showModal(didWin, msg) {
+            modalTitle.textContent = didWin ? "Victory" : "Defeat";
+            modalTitle.className = `text-3xl font-bold mb-2 ${didWin ? 'text-cyan-400' : 'text-pink-500'}`;
+            modalMessage.textContent = msg;
+            gameOverModal.classList.remove('hidden');
+        }
+
+        function setLoadingState(isLoading, txt) {
+            isAITyping = isLoading;
+            messageInput.disabled = isLoading;
+            sendBtn.disabled = isLoading;
+            messageInput.placeholder = isLoading ? (txt || "AI is thinking...") : "Type your snapback...";
+            if(isLoading) { 
+                typingIndicator.classList.remove('hidden'); 
+                chatFeed.scrollTop = chatFeed.scrollHeight; 
+            } else { 
+                typingIndicator.classList.add('hidden');
+                setTimeout(() => messageInput.focus(), 10);
+            }
+        }
+
+        // --- EVENT LISTENERS ---
+        chatForm.addEventListener('submit', handleUserSubmit);
+        playAgainBtn.addEventListener('click', resetGame);
+        newTopicBtn.addEventListener('click', getNewTopic);
+        tapOutBtn.addEventListener('click', () => showModal(false, "You tapped out."));
+
+        // Help Modal Logic
+        closeHelpBtn.addEventListener('click', () => helpModal.classList.add('hidden'));
+        openHelpBtn.addEventListener('click', () => helpModal.classList.remove('hidden'));
+        
+        // Initial setup
+        topicDisplay.textContent = currentTopic;
+        addMessageToChat('ai', initialText);
+    </script>
+</body>
+</html>
